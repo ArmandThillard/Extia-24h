@@ -280,6 +280,7 @@ export default function PlayGamePage() {
                   <option key={gt.id} value={gt.id}>{gt.name}{gt.team ? ' (équipe)' : ''}</option>
                 ))}
               </select>
+              <div>Victoire : {selectedGameType?.win}</div>
             </div>
 
             {selectedGameType?.maxPointsPerUser != null && <p>Limite : {selectedGameType.maxPointsPerUser} points par participant pour ce mode. Les points validés seront plafonnés au solde disponible.</p>}

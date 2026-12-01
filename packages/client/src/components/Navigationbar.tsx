@@ -102,6 +102,9 @@ export default function NavigationBar({logout, user, isAdmin, isModerator}: Navi
                 </div>
 
                 <div className={styles.navActions}>
+                    <a href="https://www.extia-group.com/" target="_blank" rel="noopener noreferrer" className={styles.extiaLogo}>
+                        <img src="/branding/logo-extia.png" alt="Extia" />
+                    </a>
                     {user ? (
                         <>
                             <NavLink

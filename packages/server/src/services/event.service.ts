@@ -66,7 +66,7 @@ export async function getEventById(eventId: number, userId?: number, isAdmin = f
         ? await prisma.userEvent.findMany({
             where: {eventId},
             orderBy: {registeredAt: 'asc'},
-            select: {isPresent: true, user: {select: {id: true, firstname: true, lastname: true}}},
+            select: {isPresent: true, user: {select: {id: true, login: true, firstname: true, lastname: true}}},
         })
         : undefined
 
