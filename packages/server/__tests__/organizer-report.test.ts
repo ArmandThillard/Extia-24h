@@ -45,4 +45,46 @@ describe('organizer list privacy',()=>{
     const wb=new ExcelJS.Workbook();await wb.xlsx.load(await exportWorkbook());expect(wb.getWorksheet('Participants')).toBeDefined();expect(wb.getWorksheet('Liste organisateurs')).toBeUndefined()
     const json=JSON.stringify(report.sheets);expect(json).not.toContain('Prénom');expect(json).not.toContain('Email');expect(json).not.toContain('NomSecret')
   })
+  it('includes all users only in the full workbook synthesis',async()=>{
+    const consenting=person(1,true)
+    const legacyCredit={id:1,userId:1,gameTypeId:10,gameSessionId:null,score:2,playedAt:new Date('2026-10-16T10:00:00Z')}
+    const nonConsentingCredit={id:2,userId:2,gameTypeId:10,gameSessionId:202,score:4,playedAt:new Date('2026-10-16T10:00:00Z')}
+    db.user.findMany.mockImplementation((args:{where?:{statisticsConsent?:boolean}})=>args.where?.statisticsConsent?[{id:1,login:consenting.login,groupId:1}]:[{id:1},{id:2}])
+    db.organizationGroup.findMany.mockResolvedValue([{id:1,name:'Campus',kind:'STUDENT',active:true}])
+    db.gameSession.findMany.mockImplementation((args:{where?:{OR?:unknown[]}})=>args.where?.OR?[]:[{id:202,submitterId:2,status:'APPROVED',teamMembers:[{userId:2}]}])
+    db.userGame.findMany.mockImplementation((args:{where?:{user?:{statisticsConsent?:boolean}}})=>args.where?.user?[legacyCredit]:[legacyCredit,nonConsentingCredit])
+    db.pointBonus.findMany.mockImplementation((args:{where?:{user?:{statisticsConsent?:boolean}}})=>args.where?.user?[]:[{userId:2,points:2}])
+    db.eventAward.findMany.mockImplementation((args:{where?:{user?:{statisticsConsent?:boolean}}})=>args.where?.user?[]:[{userId:2,points:3}])
+    db.groupPoint.findMany.mockResolvedValue([{id:1,groupId:1,points:5,reason:'Collectif',grantedById:1,createdAt:new Date('2026-10-16T10:00:00Z')}])
+    db.event.findMany.mockResolvedValue([])
+    db.userEvent.findMany.mockImplementation((args:{where?:{user?:{statisticsConsent?:boolean}}})=>args.where?.user?[{eventId:1,userId:1,registeredAt:new Date('2026-10-16T10:00:00Z'),isPresent:true}]:[{eventId:1,userId:1,isPresent:true},{eventId:1,userId:2,isPresent:false}])
+    db.videoGame.findMany.mockResolvedValue([])
+    db.gameType.findMany.mockResolvedValue([])
+    db.siteSettings.findUnique.mockResolvedValue(null)
+
+    const consentedReport=await reportingData()
+    expect(consentedReport.kpis).toMatchObject({participants:1,activePlayers:1,sessions:0,individualPoints:2,totalPoints:7,registrations:1,present:1})
+    expect(consentedReport.sheets.find(sheet=>sheet.name==='Synthèse')?.rows.find(row=>row[0]==='Participants')?.[1]).toBe(1)
+    const workbook=new ExcelJS.Workbook()
+    await workbook.xlsx.load(await exportWorkbook())
+    const synthesis=workbook.getWorksheet('Synthèse')!
+    const summaryValue=(label:string)=>Array.from({length:synthesis.rowCount-1},(_,index)=>synthesis.getRow(index+2)).find(row=>row.getCell(1).value===label)?.getCell(2).value
+    expect(summaryValue('Participants')).toBe(2)
+    expect(summaryValue('Joueurs actifs')).toBe(2)
+    expect(summaryValue('Parties déclarées')).toBe(1)
+    expect(summaryValue('Parties validées')).toBe(1)
+    expect(summaryValue('Points individuels')).toBe(11)
+    expect(summaryValue('Total général')).toBe(16)
+    expect(summaryValue('Inscriptions aux événements')).toBe(2)
+    expect(summaryValue('Présences confirmées')).toBe(1)
+    expect(summaryValue('Périmètre')).toContain('tous les utilisateurs')
+    expect(db.user.findMany).toHaveBeenCalledWith({select:{id:true},orderBy:{id:'asc'}})
+    expect(JSON.stringify(workbook.model)).not.toContain('Pseudo-2')
+
+    for(const sheet of consentedReport.sheets.filter(source=>source.name!=='Synthèse')) {
+      const worksheet=workbook.getWorksheet(sheet.name)!
+      const rows=sheet.rows.map((_,rowIndex)=>sheet.columns.map((_,columnIndex)=>worksheet.getCell(rowIndex+2,columnIndex+1).value??null))
+      expect(rows).toEqual(sheet.rows.map(row=>row.map(value=>value??null)))
+    }
+  })
 })

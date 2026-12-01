@@ -6,6 +6,57 @@ import { prisma } from '../lib/prisma.js'
 type Cell=string|number|boolean|Date|null
 export interface Sheet {name:string;columns:string[];rows:Cell[][]}
 export interface OrganizerFilters {search?:string;groupId?:number|'none';kind?:string}
+interface ReportingOptions {includeAllUsersInSummary?:boolean}
+interface SummaryKpis {participants:number;activePlayers:number;groups:number;sessions:number;approved:number;pending:number;rejected:number;totalPoints:number;individualPoints:number;manualGroupPoints:number;registrations:number;present:number}
+
+async function allUsersSummary(tx:Prisma.TransactionClient,groupCount:number,groupPoints:{points:number}[]):Promise<SummaryKpis> {
+  const [users,sessions,credits,bonuses,awards,registrations]=await Promise.all([
+    tx.user.findMany({select:{id:true},orderBy:{id:'asc'}}),
+    tx.gameSession.findMany({select:{id:true,submitterId:true,status:true,teamMembers:{select:{userId:true}}},orderBy:{id:'asc'}}),
+    tx.userGame.findMany({select:{userId:true,gameSessionId:true,score:true},orderBy:{id:'asc'}}),
+    tx.pointBonus.findMany({select:{userId:true,points:true},orderBy:{id:'asc'}}),
+    tx.eventAward.findMany({select:{userId:true,points:true},orderBy:{id:'asc'}}),
+    tx.userEvent.findMany({select:{userId:true,isPresent:true},orderBy:[{eventId:'asc'},{userId:'asc'}]}),
+  ])
+  const perUser=new Map<number,{approved:number;pending:number;rejected:number;legacy:number;games:number[];events:number[];bonuses:number[]}>()
+  for(const user of users) perUser.set(user.id,{approved:0,pending:0,rejected:0,legacy:0,games:[],events:[],bonuses:[]})
+  for(const session of sessions) {
+    for(const userId of new Set([session.submitterId,...session.teamMembers.map(member=>member.userId)])) {
+      const counts=perUser.get(userId)
+      if(!counts) continue
+      if(session.status==='APPROVED') counts.approved++
+      else if(session.status==='PENDING') counts.pending++
+      else counts.rejected++
+    }
+  }
+  for(const credit of credits) {
+    const points=perUser.get(credit.userId)
+    if(!points) continue
+    points.games.push(credit.score)
+    if(credit.gameSessionId===null) points.legacy++
+  }
+  for(const bonus of bonuses) perUser.get(bonus.userId)?.bonuses.push(bonus.points)
+  for(const award of awards) perUser.get(award.userId)?.events.push(award.points)
+  const sum=(values:number[])=>roundScore(values.reduce((a,b)=>a+b,0))
+  const participantPoints=[...perUser.entries()].map(([id,user])=>({id,totalPoints:sum([sum(user.games),sum(user.events),sum(user.bonuses)])})).sort((a,b)=>b.totalPoints-a.totalPoints||a.id-b.id)
+  const individualPoints=sum(participantPoints.map(user=>user.totalPoints))
+  const manualGroupPoints=sum(groupPoints.map(groupPoint=>groupPoint.points))
+  return {
+    participants:users.length,
+    activePlayers:[...perUser.values()].filter(user=>user.approved+user.legacy>0).length,
+    groups:groupCount,
+    sessions:sessions.length,
+    approved:sessions.filter(session=>session.status==='APPROVED').length,
+    pending:sessions.filter(session=>session.status==='PENDING').length,
+    rejected:sessions.filter(session=>session.status==='REJECTED').length,
+    totalPoints:sum([individualPoints,manualGroupPoints]),
+    individualPoints,
+    manualGroupPoints,
+    registrations:registrations.length,
+    present:registrations.filter(registration=>registration.isPresent===true).length,
+  }
+}
+
 export async function organizerParticipants(filters:OrganizerFilters={}) {
   const users=await prisma.user.findMany({
     where:{...(filters.search?{login:{contains:filters.search,mode:'insensitive' as const}}:{}),...(filters.groupId?{groupId:filters.groupId==='none'?null:filters.groupId}:{}),...(filters.kind?{group:{kind:filters.kind}}:{})},
@@ -21,7 +72,7 @@ export async function organizerSheet(filters:OrganizerFilters={}):Promise<Sheet>
   const users=await organizerParticipants(filters)
   return {name:'Liste organisateurs',columns:['Pseudo','Prénom','Nom','Groupe','Catégorie'],rows:users.map(u=>[u.login,u.firstname,u.lastname,u.group,u.category])}
 }
-export async function reportingData() {
+export async function reportingData(options:ReportingOptions={}) {
   return prisma.$transaction(async tx=>{
     const [users,groups,sessionRows,credits,bonuses,awards,groupPoints,eventRows,registrations,games,types,settings]=await Promise.all([
       tx.user.findMany({where:{statisticsConsent:true},select:{id:true,login:true,groupId:true},orderBy:{id:'asc'}}),
@@ -49,6 +100,8 @@ export async function reportingData() {
     })
     const individualPoints=sum(participants.map(u=>u.totalPoints)),manualGroupPoints=sum(groupPoints.map(x=>x.points))
     const kpis={participants:users.length,activePlayers:participants.filter(u=>u.approved+u.legacy>0).length,groups:groups.length,sessions:sessions.length,approved:sessions.filter(s=>s.status==='APPROVED').length,pending:sessions.filter(s=>s.status==='PENDING').length,rejected:sessions.filter(s=>s.status==='REJECTED').length,totalPoints:sum([individualPoints,manualGroupPoints]),individualPoints,manualGroupPoints,registrations:registrations.length,present:registrations.filter(r=>r.isPresent===true).length}
+    const summary=options.includeAllUsersInSummary?await allUsersSummary(tx,groups.length,groupPoints):kpis
+    const summaryScope=options.includeAllUsersInSummary?'Données agrégées de tous les utilisateurs ; aucune identité n’est affichée. Les autres feuilles restent limitées aux participants ayant consenti aux statistiques.':'Participants ayant consenti aux statistiques uniquement ; retrait pris en compte au prochain calcul. Les bonus collectifs sans donnée individuelle sont inclus séparément.'
     const userColumns=['Utilisateur ID','Pseudo','Groupe ID','Groupe','Catégorie']
     const identity=(id:number):Cell[]=>{const u=userById.get(id),g=groupById.get(u?.groupId??0);return [id,u?.login??'',g?.id??null,g?.name??'Sans groupe',g?groupKindLabel(g.kind):'']}
     const pointRows:Cell[][]=[
@@ -58,7 +111,7 @@ export async function reportingData() {
       ...groupPoints.map(g=>['Bonus groupe',g.id,null,'',g.groupId,groupById.get(g.groupId)?.name??'',groupKindLabel(groupById.get(g.groupId)?.kind??''),null,'','',g.points,g.createdAt,'']),
     ]
     const sheets:Sheet[]=[
-      {name:'Synthèse',columns:['Indicateur','Valeur'],rows:[['Export du (UTC)',new Date()],['Participants',kpis.participants],['Joueurs actifs',kpis.activePlayers],['Groupes',kpis.groups],['Parties déclarées',kpis.sessions],['Parties validées',kpis.approved],['Parties en attente',kpis.pending],['Parties refusées',kpis.rejected],['Points individuels',individualPoints],['Bonus des groupes',manualGroupPoints],['Total général',kpis.totalPoints],['Inscriptions aux événements',kpis.registrations],['Présences confirmées',kpis.present],['Périmètre','Participants ayant consenti aux statistiques uniquement ; retrait pris en compte au prochain calcul. Les bonus collectifs sans donnée individuelle sont inclus séparément.'],['Affiliation','Groupe actuel de chaque utilisateur ; non historisé à la date de la partie.'],['Lecture','Filtrer les en-têtes des feuilles. Parties contient une ligne par participant et session.'],['Comptage','Un crédit ancien sans session est indiqué séparément. Les bonus de groupe ne sont pas répartis entre les joueurs.'],['Horaires','Toutes les dates du classeur sont en UTC.']]},
+      {name:'Synthèse',columns:['Indicateur','Valeur'],rows:[['Export du (UTC)',new Date()],['Participants',summary.participants],['Joueurs actifs',summary.activePlayers],['Groupes',summary.groups],['Parties déclarées',summary.sessions],['Parties validées',summary.approved],['Parties en attente',summary.pending],['Parties refusées',summary.rejected],['Points individuels',summary.individualPoints],['Bonus des groupes',summary.manualGroupPoints],['Total général',summary.totalPoints],['Inscriptions aux événements',summary.registrations],['Présences confirmées',summary.present],['Périmètre',summaryScope],['Affiliation','Groupe actuel de chaque utilisateur ; non historisé à la date de la partie.'],['Lecture','Filtrer les en-têtes des feuilles. Parties contient une ligne par participant et session.'],['Comptage','Un crédit ancien sans session est indiqué séparément. Les bonus de groupe ne sont pas répartis entre les joueurs.'],['Horaires','Toutes les dates du classeur sont en UTC.']]},
       {name:'Participants',columns:['Rang',...userColumns,'Parties validées','Parties en attente','Parties refusées','Parties anciennes','Points parties','Points événements','Bonus individuels','Total points','Inscriptions','Présences','Palier'],rows:participants.map((u,i)=>[i+1,...identity(u.id),u.approved,u.pending,u.rejected,u.legacy,u.gamePoints,u.eventPoints,u.bonusPoints,u.totalPoints,u.registrations,u.present,u.honor])},
       {name:'Groupes',columns:['ID','Groupe','Catégorie','Actif','Membres','Joueurs actifs','Points des membres','Bonus du groupe','Total points','Moyenne par membre'],rows:groupRows.map(g=>[g.id,g.name,groupKindLabel(g.kind),g.active,g.members,g.activePlayers,g.playerPoints,g.manualPoints,g.totalPoints,g.members?roundScore(g.playerPoints/g.members):0])},
       {name:'Parties',columns:['Partie ID',...userColumns,'Déclarant ID','Jeu','Type ID','Type de partie','Statut','Score calculé du groupe','Points crédités au joueur','Déclaration UTC','Modération UTC'],rows:sessions.flatMap(s=>[s.submitterId,...s.teamMembers.map(m=>m.userId)].filter((uid):uid is number=>uid!==null).map(uid=>{const t=typeById.get(s.gameTypeId);return [s.id,...identity(uid),s.submitterId,gameById.get(t?.videoGameId??0)?.nom??'',s.gameTypeId,t?.name??'',s.status,s.score,sum(credits.filter(c=>c.gameSessionId===s.id&&c.userId===uid).map(c=>c.score)),s.createdAt,s.reviewedAt]}))},
@@ -73,7 +126,7 @@ export async function reportingData() {
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000})
 }
 export async function exportWorkbook() {
-  return workbookFromSheets((await reportingData()).sheets)
+  return workbookFromSheets((await reportingData({includeAllUsersInSummary:true})).sheets)
 }
 export async function workbookFromSheets(sheets:Sheet[]) {
   const workbook=new ExcelJS.Workbook()
