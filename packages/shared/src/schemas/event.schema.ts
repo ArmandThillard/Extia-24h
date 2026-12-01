@@ -119,6 +119,7 @@ export const EventListSchema = z.object({
 
 export const EventParticipantSchema = z.object({
     id: z.number().int().positive(),
+    login: z.string(),
     firstname: z.string(),
     lastname: z.string(),
     isPresent: z.boolean().nullable(),

@@ -118,13 +118,13 @@ export default function EventDetailPage() {
         </div>
         {user?.role?.name === 'admin' && event.registrationRequired!==false && event.participants &&
             <section className={`${styles.details} ${styles.participants}`} aria-labelledby="event-participants-title">
-                {event.awardsPoints!==false&&(event.settledAt?<p>Points distribués.</p>:hasEnded&&<div><label>Gagnant<select value={winner} onChange={e=>setWinner(e.target.value)}><option value="">Choisir un participant présent</option>{event.participants.filter(p=>p.isPresent).map(p=><option key={p.id} value={p.id}>{p.firstname} {p.lastname}</option>)}</select></label><button type="button" disabled={action.busy||((event.winnerShare??0.05)>0&&!winner)} onClick={()=>action.run(()=>api.post(`/api/admin/events/${eventId}/settle`,{winnerId:winner?Number(winner):null}))}>Distribuer les points</button></div>)}
+                {event.awardsPoints!==false&&(event.settledAt?<p>Points distribués.</p>:hasEnded&&<div><label>Gagnant<select value={winner} onChange={e=>setWinner(e.target.value)}><option value="">Choisir un participant présent</option>{event.participants.filter(p=>p.isPresent).map(p=><option key={p.id} value={p.id}>{p.login}</option>)}</select></label><button type="button" disabled={action.busy||((event.winnerShare??0.05)>0&&!winner)} onClick={()=>action.run(()=>api.post(`/api/admin/events/${eventId}/settle`,{winnerId:winner?Number(winner):null}))}>Distribuer les points</button></div>)}
                 <h2 id="event-participants-title">Participants inscrits ({event.participants.length})</h2>
                 {event.participants.length === 0 ? <p>Aucun participant inscrit pour le moment.</p> :
                     <ul className={styles.participantList}>
                         {event.participants.map((participant) => <li key={participant.id}>
-                            <span>{participant.firstname} {participant.lastname}</span>
-                            <select aria-label={`Présence de ${participant.firstname} ${participant.lastname}`}
+                            <span>{participant.login}</span>
+                            <select aria-label={`Présence de ${participant.login}`}
                                 value={participant.isPresent === null ? '' : participant.isPresent ? 'yes' : 'no'}
                                 disabled={updateEvent.isPending || !isOngoing || Boolean(event.settledAt)}
                                 onChange={(change) => void saveAttendance(participant.id, change.target.value)}>
