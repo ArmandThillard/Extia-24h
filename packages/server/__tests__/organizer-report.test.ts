@@ -26,8 +26,16 @@ describe('organizer list privacy',()=>{
     db.user.findMany.mockResolvedValue([{...person(1,true),login:'=HYPERLINK("https://example.invalid")',firstname:'Élodie'},person(2,false)])
     const sheet=await organizerSheet(),wb=new ExcelJS.Workbook();await wb.xlsx.load(await workbookFromSheets([sheet]))
     const ws=wb.getWorksheet('Liste organisateurs')!;expect(ws.getRow(1).values).toEqual([undefined,'Pseudo','Prénom','Nom','Groupe','Catégorie'])
+    ws.getRow(1).eachCell(cell=>{expect(cell.font).toMatchObject({bold:true,color:{argb:'FFFFFFFF'}});expect(cell.fill).toEqual({type:'pattern',pattern:'solid',fgColor:{argb:'FF4472C4'}})})
     expect(ws.getCell('A2').value).toBe('=HYPERLINK("https://example.invalid")');expect(ws.getCell('B2').value).toBe('Élodie');expect(ws.getCell('B3').value??'').toBe('');expect(ws.getCell('C3').value??'').toBe('');expect(ws.autoFilter).toBe('A1:E3')
     expect(ws.views[0]).toMatchObject({state:'frozen',ySplit:1});expect(JSON.stringify(ws.model)).not.toContain('NomSecret-2')
+  })
+  it('keeps headers readable in an empty workbook',async()=>{
+    db.user.findMany.mockResolvedValue([])
+    const wb=new ExcelJS.Workbook();await wb.xlsx.load(await workbookFromSheets([await organizerSheet()]))
+    const row=wb.getWorksheet('Liste organisateurs')!.getRow(1)
+    expect(row.cellCount).toBe(5)
+    row.eachCell(cell=>{expect(cell.font.color).toEqual({argb:'FFFFFFFF'});expect(cell.fill).toEqual({type:'pattern',pattern:'solid',fgColor:{argb:'FF4472C4'}})})
   })
   it('keeps the separate statistical workbook pseudonymous',async()=>{
     db.user.findMany.mockResolvedValue([{id:1,login:'Pseudo',groupId:null}]);db.siteSettings.findUnique.mockResolvedValue(null)

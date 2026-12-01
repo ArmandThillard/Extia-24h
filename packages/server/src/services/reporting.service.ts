@@ -84,7 +84,7 @@ export async function workbookFromSheets(sheets:Sheet[]) {
     const ws=workbook.addWorksheet(source.name,{views:[{state:'frozen',ySplit:1}]})
     ws.addTable({name:`Export${index+1}`,ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:source.columns.map(name=>({name,filterButton:true})),rows:source.rows})
     ws.columns.forEach((col,i)=>{col.width=Math.min(48,Math.max(16,source.columns[i].length+2));col.numFmt='0.######'})
-    ws.eachRow((row,n)=>{if(n===1){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.height=30}else row.eachCell(cell=>{if(cell.value instanceof Date)cell.numFmt='dd/mm/yyyy hh:mm';cell.alignment={vertical:'top',wrapText:true}})})
+    ws.eachRow((row,n)=>{if(n===1){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF4472C4'}};row.height=30}else row.eachCell(cell=>{if(cell.value instanceof Date)cell.numFmt='dd/mm/yyyy hh:mm';cell.alignment={vertical:'top',wrapText:true}})})
     ws.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,source.rows.length+1),column:source.columns.length}}
   }
   return Buffer.from(await workbook.xlsx.writeBuffer())
