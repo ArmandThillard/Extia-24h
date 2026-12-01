@@ -100,6 +100,18 @@
   overflow-wrap: anywhere;
 }
 
+.extiaLogo {
+  display: flex;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.extiaLogo img {
+  display: block;
+  width: 100px;
+  height: auto;
+}
+
 .logoutBtn {
   flex-shrink: 0;
 }
