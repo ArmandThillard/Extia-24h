@@ -14,12 +14,13 @@ export async function globalLeaderboard(
 }
 
 export async function filteredLeaderboard(
-  request: FastifyRequest<{ Querystring: { groupId?: string; gameId?: string; gameTypeId?: string; team?: string; limit?: string } }>,
+  request: FastifyRequest<{ Querystring: { groupId?: string; gameId?: string; gameTypeId?: string; team?: string; limit?: string; all?: string } }>,
   reply: FastifyReply,
 ) {
-  const { gameId, gameTypeId, team, groupId, limit } = request.query
+  const { gameId, gameTypeId, team, groupId, limit, all } = request.query
   if (groupId !== undefined && (!/^[1-9]\d*$/.test(groupId) || !Number.isSafeInteger(Number(groupId)) || Number(groupId) > 2147483647)) return reply.code(400).send({error:'Invalid group id',statusCode:400})
-  const parsedLimit = Math.min(parseInt(limit ?? '100', 10) || 100, 200)
+  if (all !== undefined && all !== 'true' && all !== 'false') return reply.code(400).send({error:'Invalid all parameter',statusCode:400})
+  const parsedLimit = all === 'true' ? null : Math.min(parseInt(limit ?? '100', 10) || 100, 200)
   const rankings = await getFilteredLeaderboard({
     groupId: groupId ? Number(groupId) : undefined,
     gameId: gameId ? parseInt(gameId, 10) : undefined,

@@ -38,20 +38,15 @@ export function useFilteredLeaderboard(filters: {
   gameTypeId?: number
   team?: boolean
 }) {
-  const isGlobal = filters.gameId === undefined && filters.gameTypeId === undefined && filters.team === undefined && filters.groupId === undefined
   return useQuery({
     queryKey: ['leaderboard', 'players', filters],
     queryFn: async () => {
-      if (isGlobal) {
-        const res = await api.get<{ rankings: RankedEntry[] }>('/api/leaderboard?limit=100')
-        return res.data.rankings.map((r) => ({ ...r, gameCount: undefined as number | undefined }))
-      }
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ all: 'true' })
       if (filters.groupId !== undefined) params.set('groupId', String(filters.groupId))
       if (filters.gameId !== undefined) params.set('gameId', String(filters.gameId))
       if (filters.gameTypeId !== undefined) params.set('gameTypeId', String(filters.gameTypeId))
       if (filters.team !== undefined) params.set('team', String(filters.team))
-      const res = await api.get<{ rankings: FilteredRankedEntry[] }>(`/api/leaderboard/players?${params}`)
+      const res = await api.get<{ rankings: (RankedEntry | FilteredRankedEntry)[] }>(`/api/leaderboard/players?${params}`)
       return res.data.rankings
     },
   })

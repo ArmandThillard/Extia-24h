@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useGames } from '../hooks/useGames.ts'
-import { useGlobalLeaderboard } from '../hooks/useLeaderboard.ts'
+import { useFilteredLeaderboard, useGlobalLeaderboard } from '../hooks/useLeaderboard.ts'
 
 vi.mock('../services/api.ts', () => ({
   api: {
@@ -51,5 +51,26 @@ describe('useGlobalLeaderboard', () => {
     const { result } = renderHook(() => useGlobalLeaderboard(10), { wrapper })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data![0].login).toBe('player1')
+    expect(api.get).toHaveBeenCalledWith('/api/leaderboard?limit=10')
+  })
+})
+
+describe('useFilteredLeaderboard', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+
+  it.each([
+    [{}, '/api/leaderboard/players?all=true'],
+    [{ groupId: 3, gameId: 4, gameTypeId: 5, team: false }, '/api/leaderboard/players?all=true&groupId=3&gameId=4&gameTypeId=5&team=false'],
+  ])('fetches all players with filters %o', async (filters, url) => {
+    const { api } = await import('../services/api.ts')
+    const rankings = Array.from({ length: 301 }, (_, i) => ({
+      rank: i + 1, userId: i + 1, login: `player${i + 1}`, totalScore: 0,
+    }))
+    vi.mocked(api.get).mockResolvedValue({ data: { rankings } })
+    const { result } = renderHook(() => useFilteredLeaderboard(filters), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(api.get).toHaveBeenCalledWith(url)
+    expect(result.current.data).toHaveLength(301)
+    expect(result.current.data?.[300].rank).toBe(301)
   })
 })

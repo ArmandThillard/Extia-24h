@@ -15,4 +15,14 @@ describe('Filtres serveur du classement',()=>{
    await filteredLeaderboard({query:{groupId:'3',gameId:'4',team:'false'}} as FastifyRequest<{Querystring:{groupId:string;gameId:string;team:string}}>,reply as unknown as FastifyReply)
    expect(service).toHaveBeenCalledWith({groupId:3,gameId:4,gameTypeId:undefined,team:false,limit:100})
  })
+ it('demande tous les joueurs en conservant les filtres',async()=>{
+   const reply={send:vi.fn()}
+   await filteredLeaderboard({query:{all:'true',groupId:'3',gameId:'4',team:'false'}} as FastifyRequest<{Querystring:{all:string;groupId:string;gameId:string;team:string}}>,reply as unknown as FastifyReply)
+   expect(service).toHaveBeenCalledWith({groupId:3,gameId:4,gameTypeId:undefined,team:false,limit:null})
+ })
+ it('refuse une valeur invalide pour all',async()=>{
+   const reply={code:vi.fn().mockReturnThis(),send:vi.fn()}
+   await filteredLeaderboard({query:{all:'yes'}} as FastifyRequest<{Querystring:{all:string}}>,reply as unknown as FastifyReply)
+   expect(reply.code).toHaveBeenCalledWith(400);expect(service).not.toHaveBeenCalled()
+ })
 })

@@ -148,6 +148,9 @@ export default function LeaderboardPage() {
             Réinitialiser
           </button>
         )}
+        <button type="button" className={styles.resetBtn} disabled={leaderboard.isFetching} onClick={() => void leaderboard.refetch()}>
+          Actualiser
+        </button>
       </div>
 
       {leaderboard.isLoading && (
