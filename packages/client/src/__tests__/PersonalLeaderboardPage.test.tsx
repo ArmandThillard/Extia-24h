@@ -70,9 +70,9 @@ describe('Personal leaderboard', () => {
   })
 
   it.each([
-    [{totalPoints: 0, current: null, next: {name: 'Bronze', points: 10}, remaining: 10}, 'Vous n’avez pas encore atteint de palier.', 'Prochain palier : Bronze — encore 10 points.'],
+    [{totalPoints: 0, current: null, next: {name: 'Bronze', points: 10}, remaining: 10}, 'Tu n\'as pas encore atteint de palier.', 'Prochain palier : Bronze — encore 10 points.'],
     [{totalPoints: 10, current: {name: 'Bronze', points: 10}, next: {name: 'Argent', points: 50}, remaining: 40}, 'Bronze', 'Prochain palier : Argent — encore 40 points.'],
-    [{totalPoints: 50, current: {name: 'Argent', points: 50}, next: null, remaining: 0}, 'Argent', 'Vous avez atteint le dernier palier honorifique !'],
+    [{totalPoints: 50, current: {name: 'Argent', points: 50}, next: null, remaining: 0}, 'Argent', 'Tu as atteint le dernier palier honorifique !'],
   ])('affiche la progression honorifique', async (progress, current, next) => {
     const original = vi.mocked(api.get).getMockImplementation()!
     vi.mocked(api.get).mockImplementation(async (url, ...args) => url === '/api/leaderboard/me/honor'
