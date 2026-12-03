@@ -101,7 +101,7 @@ export default function LoginPage() {
         </form>
 
         <p className={styles.footer}>
-          Mot de passe oublié ? <SupportContact /> en indiquant votre identifiant (pseudo).
+          Mot de passe oublié ?<br /> <SupportContact informal /> en indiquant ton pseudo.<br /> <b>Ne crée pas de nouveau compte.</b> <br /> Si la réponse tarde trop, contacte @Lead sur <a href="https://discord.com/channels/1567921940188897520/1567921940923027566">ce salon Discord</a>.
         </p>
 
         <p className={styles.footer}>

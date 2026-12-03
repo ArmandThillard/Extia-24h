@@ -70,11 +70,15 @@ describe('LoginPage', () => {
     expect(screen.getByRole('link', { name: /créer un compte/i })).toBeInTheDocument()
   })
 
-  it('displays the support contact and asks for the account identifier', () => {
+  it('shows password recovery instructions and support contacts', () => {
     renderWithProviders(<LoginPage />)
     expect(screen.getByRole('link', { name: 'support@example.test' }))
       .toHaveAttribute('href', 'mailto:support@example.test')
-    expect(screen.getByText(/en indiquant votre identifiant \(pseudo\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/en indiquant ton pseudo/i)).toHaveTextContent(
+      'Ne crée pas de nouveau compte. Si la réponse tarde trop, contacte @Lead sur ce salon Discord.'
+    )
+    expect(screen.getByRole('link', { name: 'ce salon Discord' }))
+      .toHaveAttribute('href', 'https://discord.com/channels/1567921940188897520/1567921940923027566')
   })
 
   it.each(['', 'adresse invalide'])('reports an unavailable support address when configuration is invalid', (email) => {
