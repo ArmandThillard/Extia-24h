@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../services/api.ts'
-import type { LeaderboardEntry, GameScoreSummary } from '@extia-gaming/shared'
+import type { LeaderboardEntry, GameScoreSummary, HonorProgress } from '@extia-gaming/shared'
 import type {PersonalSessionPage} from '@extia-gaming/shared'
 
 export interface RankedEntry extends LeaderboardEntry {
@@ -14,6 +14,17 @@ export function usePersonalLeaderboard(userId?: number, page = 1) {
     queryFn: async () => {
       const res = await api.get<PersonalSessionPage & {ranking: RankedEntry}>(`/api/leaderboard/me?page=${page}`)
       return res.data
+    },
+  })
+}
+
+export function usePersonalHonorProgress(userId?: number) {
+  return useQuery({
+    queryKey: ['leaderboard', 'me', 'honor', userId],
+    enabled: userId !== undefined,
+    queryFn: async () => {
+      const res = await api.get<{honor: HonorProgress}>('/api/leaderboard/me/honor')
+      return res.data.honor
     },
   })
 }

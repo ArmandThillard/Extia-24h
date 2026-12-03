@@ -2,6 +2,7 @@ import type { FastifyRequest, FastifyReply } from 'fastify'
 import { getGlobalLeaderboard, getTopGamesByScore, getFilteredLeaderboard, retrieveLeaderBoardById } from '../services/leaderboard.service.js'
 import type { JWTPayload } from '@extia-gaming/shared'
 import {getPersonalSessions} from '../services/leaderboard.service.js'
+import {honorProgress} from '../services/honor.service.js'
 
 export async function globalLeaderboard(
   request: FastifyRequest<{ Querystring: { limit?: string } }>,
@@ -54,4 +55,9 @@ export async function getLeaderboardByUserId(
   if (!ranking) return reply.code(404).send({error: 'User not found', statusCode: 404})
   const history = await getPersonalSessions(userId, Number(page))
   return reply.send({ranking, ...history})
+}
+
+export async function getPersonalHonorProgress(request: FastifyRequest, reply: FastifyReply) {
+  const userId = (request.user as JWTPayload).sub
+  return reply.send({honor: await honorProgress(userId)})
 }

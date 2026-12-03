@@ -71,6 +71,19 @@
     color: var(--color-accent);
 }
 
+.honorProgress { overflow-wrap: anywhere; }
+.personalStats .honorDescription {
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--text-primary);
+}
+.honorProgress p + p { margin-top: 8px; }
+.honorError {
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--color-error);
+}
+
 .title {
     font-family: var(--font-display), sans-serif;
     font-size: clamp(var(--text-2xl), 4vw, var(--text-3xl));
