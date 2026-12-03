@@ -224,10 +224,27 @@ export default function PlayGamePage() {
   return (
     <div className={styles.page}>
       <Modal open={honorOpen} title="Votre progression" onClose={()=>setHonorOpen(false)}>
-        {honor&&<><p>{honor.totalPoints.toLocaleString('fr-FR')} points validés.</p>
-          {honor.current&&<p>Palier atteint : <strong>{honor.current.name}</strong></p>}
-          {honor.next?<p><strong>{honor.remaining.toLocaleString('fr-FR')} points</strong> avant d’atteindre le palier <strong>{honor.next.name}</strong>.</p>:<p>Vous avez atteint le dernier palier honorifique !</p>}
-          <button type="button" onClick={()=>setHonorOpen(false)}>Continuer</button></>}
+        {honor&&<div className={styles.honorCard}>
+          <div className={styles.honorHeader}>
+            <span className={styles.honorIcon} aria-hidden="true">🏆</span>
+            <div>
+              <p className={styles.honorLabel}>{honor.current ? 'Palier actuel' : 'Votre aventure commence'}</p>
+              <p className={styles.honorName}>{honor.current ? honor.current.name : 'Prochain objectif'}</p>
+            </div>
+          </div>
+          <p className={styles.honorTotal}><strong>{honor.totalPoints.toLocaleString('fr-FR')}</strong> points validés</p>
+          {honor.next ? <div className={styles.honorNext}>
+            <p>Prochain palier : <strong>{honor.next.name}</strong></p>
+            <progress
+              className={styles.honorBar}
+              aria-label={`Progression vers ${honor.next.name}`}
+              max={honor.next.points - (honor.current?.points ?? 0)}
+              value={Math.max(0, Math.min(honor.totalPoints - (honor.current?.points ?? 0), honor.next.points - (honor.current?.points ?? 0)))}
+            />
+            <p>Encore <strong>{honor.remaining.toLocaleString('fr-FR')} points</strong> à gagner.</p>
+          </div> : <p className={styles.honorFinal}>Vous avez atteint le dernier palier honorifique !</p>}
+          <button className={styles.submitBtn} type="button" onClick={()=>setHonorOpen(false)}>Continuer</button>
+        </div>}
       </Modal>
       <GameBanner name={game.nom} imageUrl={game.imageUrl} />
       <SEOHead
