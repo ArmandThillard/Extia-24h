@@ -6,9 +6,11 @@ import csrfPlugin from '../src/plugins/csrf.js'
 import rateLimitPlugin from '../src/plugins/rateLimit.js'
 import {communityRoutes} from '../src/routes/community.js'
 import {createPasswordRecovery} from '../src/services/password-recovery.service.js'
+import {deleteAccessUser} from '../src/services/access.service.js'
 const db=vi.hoisted(()=>({user:{findUnique:vi.fn(),findMany:vi.fn()},groupPoint:{create:vi.fn()},$queryRaw:vi.fn()}))
 vi.mock('../src/lib/prisma.js',()=>({prisma:db}))
 vi.mock('../src/services/password-recovery.service.js',()=>({createPasswordRecovery:vi.fn()}))
+vi.mock('../src/services/access.service.js',async original=>({...await original<typeof import('../src/services/access.service.js')>(),deleteAccessUser:vi.fn()}))
 async function app() {
   const f=Fastify();await f.register(cookie,{secret:'local-tests-only-secret-at-least-32-chars'});await f.register(jwt,{secret:'local-tests-only-secret-at-least-32-chars'});await f.register(csrfPlugin);await f.register(rateLimitPlugin);await f.register(communityRoutes);await f.ready();return f
 }
@@ -28,6 +30,21 @@ describe('admin routes protect operational identities',()=>{
     expect(result.statusCode).toBe(200)
     expect(result.headers['cache-control']).toBe('no-store')
     expect(result.json().email).toBe('alice@example.invalid')
+    await f.close()
+  })
+  it('requires administrator authorization and CSRF before deleting a user',async()=>{
+    const f=await app(),token=f.jwt.sign({sub:1,email:'admin@example.invalid',roleId:2})
+    const request={method:'DELETE' as const,url:'/api/admin/access/users/2'}
+    expect((await f.inject(request)).statusCode).toBe(401)
+    expect((await f.inject({...request,cookies:{access_token:token}})).statusCode).toBe(403)
+    db.user.findUnique.mockResolvedValueOnce({id:1,email:'user@example.invalid',roleId:1,sessionVersion:0})
+    expect((await f.inject({...request,cookies:{access_token:token}})).statusCode).toBe(403)
+    expect(deleteAccessUser).not.toHaveBeenCalled()
+    const csrf=await f.inject({url:'/api/admin/access/recovery-csrf',cookies:{access_token:token}})
+    const secret=csrf.cookies.find(c=>c.name==='_csrf')?.value
+    expect(secret).toBeDefined();vi.mocked(deleteAccessUser).mockResolvedValue({ok:true})
+    const result=await f.inject({...request,cookies:{access_token:token,_csrf:secret!},headers:{'x-csrf-token':csrf.json().token}})
+    expect(result.statusCode).toBe(200);expect(deleteAccessUser).toHaveBeenCalledWith(1,2)
     await f.close()
   })
   it('rejects anonymous users and non-admins before reading any account list or export',async()=>{

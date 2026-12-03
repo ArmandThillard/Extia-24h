@@ -13,6 +13,7 @@ import {dispatchReminders} from '../src/services/notification-dispatch.service.j
 import {CreateSubscriptionNotificationSchema as PushInputSchema} from '@extia-gaming/shared'
 import { getGlobalLeaderboard,getFilteredLeaderboard } from '../src/services/leaderboard.service.js'
 import { playerSummary,publicSettings,toCsv } from '../src/services/community.service.js'
+import { deleteAccessUser } from '../src/services/access.service.js'
 
 describe('Plateforme événementielle',()=>{
   let app:FastifyInstance,users:number[]=[],cookie:string,adminCookie:string
@@ -41,6 +42,49 @@ describe('Plateforme événementielle',()=>{
     return createEvent(CreateEventSchema.parse({name:prefix+'Quiz',description:'Test',startsAt:new Date(Date.now()+start).toISOString(),endsAt:new Date(Date.now()+end).toISOString(),maxPlaces:capacity,pointsEarned:10,winnerShare:0.05}))
   }
   async function ended(id:number){await prisma.event.update({where:{id},data:{endsAt:new Date(Date.now()-1)}})}
+  it('supprime uniquement les audits liés au compte, sauf si un autre historique bloque la suppression',async()=>{
+    const target=await prisma.user.create({data:{login:`${prefix}audit`,email:`${prefix}audit@event.invalid`,password:'test-only',firstname:'Test',lastname:'Event',roleId:1}})
+    const roleIds:number[]=[],recoveryIds:number[]=[]
+    try {
+      for(const [actorId,userId] of [[users[2],target.id],[target.id,users[0]],[users[2],users[0]]]) {
+        roleIds.push((await prisma.roleChangeAudit.create({data:{actorId,userId,previousRoleId:1,roleId:3,reason:'Test'}})).id)
+        recoveryIds.push((await prisma.passwordRecoveryAudit.create({data:{actorId,userId}})).id)
+      }
+      const e=await event()
+      await registerEvent(e.id,target.id)
+      await prisma.userEvent.update({where:{userId_eventId:{userId:target.id,eventId:e.id}},data:{isPresent:true}})
+      await expect(deleteAccessUser(users[2],target.id)).rejects.toThrow('historique lié')
+      expect(await prisma.roleChangeAudit.count({where:{id:{in:roleIds}}})).toBe(3)
+      expect(await prisma.passwordRecoveryAudit.count({where:{id:{in:recoveryIds}}})).toBe(3)
+      await prisma.userEvent.update({where:{userId_eventId:{userId:target.id,eventId:e.id}},data:{isPresent:false}})
+      await deleteAccessUser(users[2],target.id)
+      expect((await prisma.roleChangeAudit.findMany({where:{id:{in:roleIds}}})).map(row=>row.id)).toEqual([roleIds[2]])
+      expect((await prisma.passwordRecoveryAudit.findMany({where:{id:{in:recoveryIds}}})).map(row=>row.id)).toEqual([recoveryIds[2]])
+    } finally {
+      await prisma.roleChangeAudit.deleteMany({where:{id:{in:roleIds}}})
+      await prisma.passwordRecoveryAudit.deleteMany({where:{id:{in:recoveryIds}}})
+      await prisma.userEvent.deleteMany({where:{userId:target.id}})
+      await prisma.user.deleteMany({where:{id:target.id}})
+    }
+  })
+  it('supprime les inscriptions non confirmées ou absentes même après clôture, mais conserve les présences',async()=>{
+    const ids:number[]=[]
+    try {
+      for(let i=0;i<3;i++)ids.push((await prisma.user.create({data:{login:`${prefix}delete-${i}`,email:`${prefix}delete-${i}@event.invalid`,password:'test-only',firstname:'Test',lastname:'Event',roleId:1}})).id)
+      const e=await event()
+      for(const id of ids)await registerEvent(e.id,id)
+      await prisma.userEvent.update({where:{userId_eventId:{userId:ids[1],eventId:e.id}},data:{isPresent:false}})
+      await prisma.userEvent.update({where:{userId_eventId:{userId:ids[2],eventId:e.id}},data:{isPresent:true}})
+      await prisma.event.update({where:{id:e.id},data:{settledAt:new Date()}})
+      await deleteAccessUser(users[2],ids[0]);await deleteAccessUser(users[2],ids[1])
+      await expect(deleteAccessUser(users[2],ids[2])).rejects.toThrow('historique lié')
+      expect(await prisma.userEvent.count({where:{eventId:e.id,userId:{in:ids}}})).toBe(1)
+      expect(await prisma.user.findUnique({where:{id:ids[2]}})).not.toBeNull()
+    } finally {
+      await prisma.userEvent.deleteMany({where:{userId:{in:ids}}})
+      await prisma.user.deleteMany({where:{id:{in:ids}}})
+    }
+  })
   it('accepte une inscription tardive mais pas après la fin',async()=>{
     const e=await event();await registerEvent(e.id,users[0]);await ended(e.id)
     await expect(registerEvent(e.id,users[1])).rejects.toThrow('EVENT_ENDED')

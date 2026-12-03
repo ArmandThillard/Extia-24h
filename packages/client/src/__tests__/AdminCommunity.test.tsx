@@ -26,6 +26,46 @@ describe('group management',()=>{
   })
 })
 describe('access management',()=>{
+  it('confirms the selected identity and cancels without sending a deletion request',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    const dialog=screen.getByRole('dialog',{name:'Supprimer le compte'})
+    expect(within(dialog).getByText(/Alice.*alice@example\.invalid.*irréversible/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/historiques de changements de rôles.*actions sur d’autres comptes/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button',{name:'Annuler'})).toHaveFocus()
+    await u.tab();expect(within(dialog).getByRole('button',{name:'Supprimer'})).toHaveFocus()
+    await u.tab();expect(within(dialog).getByRole('button',{name:'Fermer'})).toHaveFocus()
+    await u.click(within(dialog).getByRole('button',{name:'Annuler'}))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(api.delete).not.toHaveBeenCalled();expect(api.get).not.toHaveBeenCalled()
+  })
+  it.each([99,2])('disables deletion for administrator %s, including the current user',async id=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id,login:'Admin',email:'admin@example.invalid',roleId:2}]}
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Admin'}))
+    expect(screen.getByRole('button',{name:'Supprimer le compte'})).toBeDisabled()
+    expect(screen.getByText('Impossible de supprimer un compte administrateur.')).toBeInTheDocument()
+    expect(api.delete).not.toHaveBeenCalled()
+  })
+  it('deletes only after confirmation and closes the account details',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}})
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    await u.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Supprimer'}))
+    await waitFor(()=>expect(api.delete).toHaveBeenCalledWith('/api/admin/access/users/2',{headers:{'x-csrf-token':'csrf-token'}}))
+    await waitFor(()=>expect(screen.queryByRole('heading',{name:'Accès de Alice'})).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('keeps the confirmation open and displays a deletion failure',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}});vi.mocked(api.delete).mockRejectedValueOnce(new Error('Historique lié'))
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    await u.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Supprimer'}))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Historique lié')
+    expect(screen.getByRole('heading',{name:'Accès de Alice'})).toBeInTheDocument()
+  })
   it('asks the administrator to compare the sender with the selected account email',async()=>{
     fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
     vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}})

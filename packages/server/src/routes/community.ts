@@ -9,7 +9,7 @@ import { requireAdmin } from '../hooks/requireAdmin.js'
 import { settleEvent, EventError } from '../services/event-scoring.service.js'
 import { unregisterToEvent } from '../services/event.service.js'
 import { playerSummary,listGroups,publicSettings,exportData,deleteEmptyGroup,groupHistory,groupMemberPoints,toCsv } from '../services/community.service.js'
-import { accessUsers,changeRole,roleHistory } from '../services/access.service.js'
+import { accessUsers,changeRole,roleHistory,deleteAccessUser } from '../services/access.service.js'
 import { createPasswordRecovery } from '../services/password-recovery.service.js'
 
 const id=z.coerce.number().int().positive().max(2147483647)
@@ -63,6 +63,9 @@ export async function communityRoutes(f:FastifyInstance) {
     const body=RoleChangeSchema.parse(r.body)
     return changeRole(r.user.sub,id.parse(r.params.id),body.roleId,body.reason)
   })
+  f.delete<{Params:{id:string}}>('/api/admin/access/users/:id',{
+    preHandler:[requireAdmin,f.csrfProtection],
+  },async r=>deleteAccessUser(r.user.sub,id.parse(r.params.id)))
   f.get<{Params:{id:string}}>('/api/admin/access/users/:id/history',admin,async(r,reply)=>{reply.header('Cache-Control','no-store');return {entries:await roleHistory(id.parse(r.params.id))}})
   f.get('/api/users/me/dashboard',auth,async r=>({summary:await playerSummary(r.user.sub,true)}))
   f.put('/api/users/me/group',auth,async r=>{
