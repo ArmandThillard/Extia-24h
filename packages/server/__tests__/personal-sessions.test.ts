@@ -8,7 +8,7 @@ describe('Personal sessions', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     db.$queryRaw.mockResolvedValue([{rank: 1n, userId: 7, totalScore: 0n}])
-    db.user.findUnique.mockResolvedValue({id: 7, email: 'test@test.fr', roleId: 1})
+    db.user.findUnique.mockResolvedValue({id: 7, email: 'test@test.fr', roleId: 1, sessionVersion: 0})
   })
 
   it('paginates only the authenticated user submissions and returns credited points', async () => {

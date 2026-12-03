@@ -3,6 +3,7 @@ import AppLayout from './components/AppLayout.tsx'
 import ProtectedRoute from './components/ProtectedRoute.tsx'
 import HomePage from './pages/HomePage.tsx'
 import LoginPage from './pages/LoginPage.tsx'
+import ResetPasswordPage from './pages/ResetPasswordPage.tsx'
 import RegisterPage from './pages/RegisterPage.tsx'
 import GamesPage from './pages/GamesPage.tsx'
 import GameDetailPage from './pages/GameDetailPage.tsx'
@@ -30,6 +31,7 @@ export default function App() {
                 {/* Public routes */}
                 <Route path="/" element={<HomePage/>}/>
                 <Route path="/login" element={<LoginPage/>}/>
+                <Route path="/reset-password" element={<ResetPasswordPage/>}/>
                 <Route path="/register" element={<RegisterPage/>}/>
                 <Route path="/jeux" element={<GamesPage/>}/>
                 <Route path="/jeux/:id" element={<GameDetailPage/>}/>

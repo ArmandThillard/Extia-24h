@@ -2,7 +2,7 @@ import { reportingData, exportWorkbook, organizerParticipants, organizerSheet, w
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
-import { GroupInputSchema, SettingsSchema, TaskInputSchema, RoleChangeSchema, GROUP_KINDS } from '@extia-gaming/shared'
+import { GroupInputSchema, SettingsSchema, TaskInputSchema, RoleChangeSchema, PasswordRecoveryRequestSchema, GROUP_KINDS } from '@extia-gaming/shared'
 import { prisma } from '../lib/prisma.js'
 import { authenticate } from '../hooks/authenticate.js'
 import { requireAdmin } from '../hooks/requireAdmin.js'
@@ -10,6 +10,7 @@ import { settleEvent, EventError } from '../services/event-scoring.service.js'
 import { unregisterToEvent } from '../services/event.service.js'
 import { playerSummary,listGroups,publicSettings,exportData,deleteEmptyGroup,groupHistory,groupMemberPoints,toCsv } from '../services/community.service.js'
 import { accessUsers,changeRole,roleHistory } from '../services/access.service.js'
+import { createPasswordRecovery } from '../services/password-recovery.service.js'
 
 const id=z.coerce.number().int().positive().max(2147483647)
 const organizerFilters=z.object({search:z.string().trim().max(100).optional(),groupId:z.union([z.literal('none'),id]).optional(),kind:z.enum(GROUP_KINDS).optional()})
@@ -45,6 +46,18 @@ export async function communityRoutes(f:FastifyInstance) {
   f.get('/api/admin/access/users',admin,async(r,reply)=>{
     reply.header('Cache-Control','no-store')
     return {users:await accessUsers(z.object({search:z.string().trim().max(100).default('')}).parse(r.query).search)}
+  })
+  f.get('/api/admin/access/recovery-csrf',admin,async(_r,reply)=>{
+    reply.header('Cache-Control','no-store')
+    return {token:await reply.generateCsrf()}
+  })
+  f.post<{Params:{id:string}}>('/api/admin/access/users/:id/password-recovery',{
+    preHandler:[requireAdmin,f.csrfProtection],
+    config:{rateLimit:{max:10,timeWindow:'1 minute'}},
+  },async(r,reply)=>{
+    reply.header('Cache-Control','no-store')
+    const {expectedEmail}=PasswordRecoveryRequestSchema.parse(r.body)
+    return createPasswordRecovery(r.user.sub,id.parse(r.params.id),expectedEmail)
   })
   f.put<{Params:{id:string}}>('/api/admin/access/users/:id/role',admin,async r=>{
     const body=RoleChangeSchema.parse(r.body)

@@ -20,6 +20,7 @@ model User {
   id                        Int                        @id @default(autoincrement())
   login                     String
   password                  String
+  sessionVersion            Int                        @default(0)
   lastname                  String
   firstname                 String
   intern                    Boolean                    @default(false)
@@ -31,6 +32,9 @@ model User {
   achievements              UserAchievement[]
   userEvents                UserEvent[]
   refreshTokens             RefreshToken[]
+  passwordRecovery          PasswordRecovery?
+  passwordRecoveriesMade    PasswordRecoveryAudit[] @relation("PasswordRecoveryActor")
+  passwordRecoveriesReceived PasswordRecoveryAudit[] @relation("PasswordRecoverySubject")
   bonusesReceived           PointBonus[]               @relation("BonusReceiver")
   bonusesGranted            PointBonus[]               @relation("BonusGranter")
   submittedSessions         GameSession[]              @relation("SubmittedSessions")
@@ -245,6 +249,26 @@ model RefreshToken {
   user      User     @relation(fields: [userId], references: [id])
   userId    Int
   expiresAt DateTime
+}
+
+model PasswordRecovery {
+  userId    Int      @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  createdAt DateTime
+  expiresAt DateTime
+  usedAt    DateTime?
+}
+
+model PasswordRecoveryAudit {
+  id        Int      @id @default(autoincrement())
+  actorId   Int
+  actor     User     @relation("PasswordRecoveryActor", fields: [actorId], references: [id])
+  userId    Int
+  user      User     @relation("PasswordRecoverySubject", fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 enum BlockType {

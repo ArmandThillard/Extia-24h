@@ -26,6 +26,26 @@ describe('group management',()=>{
   })
 })
 describe('access management',()=>{
+  it('asks the administrator to compare the sender with the selected account email',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}})
+    vi.mocked(api.post).mockResolvedValue({data:{token:'a'.repeat(64),email:'alice@example.invalid',expiresAt:'2030-01-01T10:30:00.000Z'}})
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>);const row=screen.getByRole('button',{name:'Gérer les accès de Alice'}).closest('tr')!;await u.click(within(row).getByRole('button',{name:'Réinitialiser mot de passe de Alice'}))
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/Alice[\s\S]*alice@example\.invalid[\s\S]*envoyée depuis cette même adresse/))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/admin/access/users/2/password-recovery',{expectedEmail:'alice@example.invalid'},{headers:{'x-csrf-token':'csrf-token'}}))
+    expect(await screen.findByText(/Destinataire : alice@example\.invalid/)).toBeInTheDocument()
+    const message=screen.getByLabelText<HTMLTextAreaElement>('Message à copier')
+    expect(message.value).toContain(`/reset-password#token=${'a'.repeat(64)}`)
+    expect(message.value).toContain('30 minutes')
+    await u.click(screen.getByRole('button',{name:'Copier le message'}))
+    expect(await navigator.clipboard.readText()).toContain(`/reset-password#token=${'a'.repeat(64)}`)
+  })
+  it('does not request a recovery when confirmation is cancelled',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1},{id:3,login:'Bob',email:'bob@example.invalid',roleId:1}]}
+    vi.mocked(window.confirm).mockReturnValue(false)
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>);await u.click(screen.getByRole('button',{name:'Réinitialiser mot de passe de Bob'}))
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('bob@example.invalid'));expect(api.get).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled()
+  })
   it('requires confirmation and a reason and displays role audit history',async()=>{
     fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]};fixture.data['/api/admin/access/users/2/history']={entries:[]}
     const u=userEvent.setup();renderWithProviders(<AccessPanel/>);await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.selectOptions(screen.getByLabelText('Nouveau rôle'),'3');await u.type(screen.getByLabelText('Motif du changement'),'Renfort modération');await u.click(screen.getByRole('button',{name:'Confirmer le changement de rôle'}))

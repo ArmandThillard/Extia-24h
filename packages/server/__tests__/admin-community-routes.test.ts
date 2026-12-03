@@ -2,19 +2,39 @@ import {beforeEach,describe,expect,it,vi} from 'vitest'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import jwt from '@fastify/jwt'
+import csrfPlugin from '../src/plugins/csrf.js'
+import rateLimitPlugin from '../src/plugins/rateLimit.js'
 import {communityRoutes} from '../src/routes/community.js'
+import {createPasswordRecovery} from '../src/services/password-recovery.service.js'
 const db=vi.hoisted(()=>({user:{findUnique:vi.fn(),findMany:vi.fn()},groupPoint:{create:vi.fn()},$queryRaw:vi.fn()}))
 vi.mock('../src/lib/prisma.js',()=>({prisma:db}))
+vi.mock('../src/services/password-recovery.service.js',()=>({createPasswordRecovery:vi.fn()}))
 async function app() {
-  const f=Fastify();await f.register(cookie);await f.register(jwt,{secret:'local-tests-only-secret-at-least-32-chars'});await f.register(communityRoutes);await f.ready();return f
+  const f=Fastify();await f.register(cookie,{secret:'local-tests-only-secret-at-least-32-chars'});await f.register(jwt,{secret:'local-tests-only-secret-at-least-32-chars'});await f.register(csrfPlugin);await f.register(rateLimitPlugin);await f.register(communityRoutes);await f.ready();return f
 }
-beforeEach(()=>{vi.resetAllMocks();db.user.findUnique.mockResolvedValue({id:1,email:'admin@example.invalid',roleId:2})})
+beforeEach(()=>{vi.resetAllMocks();db.user.findUnique.mockResolvedValue({id:1,email:'admin@example.invalid',roleId:2,sessionVersion:0});vi.mocked(createPasswordRecovery).mockResolvedValue({token:'a'.repeat(64),email:'alice@example.invalid',expiresAt:'2030-01-01T10:30:00.000Z'})})
 describe('admin routes protect operational identities',()=>{
+  it('requires an administrator and CSRF token before creating a recovery',async()=>{
+    const f=await app(),token=f.jwt.sign({sub:1,email:'admin@example.invalid',roleId:2})
+    const request={method:'POST' as const,url:'/api/admin/access/users/2/password-recovery',payload:{expectedEmail:'alice@example.invalid'}}
+    expect((await f.inject(request)).statusCode).toBe(401)
+    expect((await f.inject({...request,cookies:{access_token:token}})).statusCode).toBe(403)
+    db.user.findUnique.mockResolvedValueOnce({id:1,email:'user@example.invalid',roleId:1,sessionVersion:0})
+    expect((await f.inject({...request,cookies:{access_token:token}})).statusCode).toBe(403)
+    const csrf=await f.inject({url:'/api/admin/access/recovery-csrf',cookies:{access_token:token}})
+    const secret=csrf.cookies.find(c=>c.name==='_csrf')?.value
+    expect(secret).toBeDefined()
+    const result=await f.inject({...request,cookies:{access_token:token,_csrf:secret!},headers:{'x-csrf-token':csrf.json().token}})
+    expect(result.statusCode).toBe(200)
+    expect(result.headers['cache-control']).toBe('no-store')
+    expect(result.json().email).toBe('alice@example.invalid')
+    await f.close()
+  })
   it('rejects anonymous users and non-admins before reading any account list or export',async()=>{
     const f=await app(),adminToken=f.jwt.sign({sub:1,email:'stale@example.invalid',roleId:2})
     const urls=['/api/admin/access/users','/api/admin/access/users/2/history','/api/admin/organizer-participants','/api/admin/organizer-participants/export/xlsx','/api/admin/organizer-participants/export/csv','/api/admin/groups/7/members']
     for(const url of urls)expect((await f.inject({url})).statusCode).toBe(401)
-    db.user.findUnique.mockResolvedValue({id:1,email:'user@example.invalid',roleId:1})
+    db.user.findUnique.mockResolvedValue({id:1,email:'user@example.invalid',roleId:1,sessionVersion:0})
     for(const url of urls)expect((await f.inject({url,cookies:{access_token:adminToken}})).statusCode).toBe(403)
     expect(db.user.findMany).not.toHaveBeenCalled();expect(db.$queryRaw).not.toHaveBeenCalled();await f.close()
   })

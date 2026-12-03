@@ -25,7 +25,7 @@ async function createApp() {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  db.user.findUnique.mockResolvedValue({ id: 1, email: 'admin@example.invalid', roleId: 2 })
+  db.user.findUnique.mockResolvedValue({ id: 1, email: 'admin@example.invalid', roleId: 2, sessionVersion: 0 })
   db.$transaction.mockImplementation(async work => work(db))
   db.userGame.deleteMany.mockResolvedValue({ count: 5 })
   db.gameSessionMember.deleteMany.mockResolvedValue({ count: 2 })
@@ -39,7 +39,7 @@ describe('DELETE /api/moderation/sessions', () => {
       const token = app.jwt.sign({ sub: 1, email: 'admin@example.invalid', roleId: 2 })
       expect((await app.inject({ method: 'DELETE', url: '/api/moderation/sessions' })).statusCode).toBe(401)
       for (const roleId of [1, 3]) {
-        db.user.findUnique.mockResolvedValue({ id: 1, email: 'user@example.invalid', roleId })
+        db.user.findUnique.mockResolvedValue({ id: 1, email: 'user@example.invalid', roleId, sessionVersion: 0 })
         expect((await app.inject({ method: 'DELETE', url: '/api/moderation/sessions', cookies: { access_token: token } })).statusCode).toBe(403)
       }
       expect(db.$transaction).not.toHaveBeenCalled()

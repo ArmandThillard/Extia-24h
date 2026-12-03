@@ -24,6 +24,6 @@ export async function updateUserProfile(userId: number, data: UpdateProfileInput
     },
     include: { role: true },
   })
-  const { password: _, ...userPublic } = user
+  const { password: _, sessionVersion: _sessionVersion, ...userPublic } = user
   return userPublic
 }

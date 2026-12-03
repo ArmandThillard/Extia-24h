@@ -17,7 +17,7 @@ api.interceptors.request.use((config) => {
   const method = config.method?.toUpperCase()
   if (method && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const csrf = getCsrfToken()
-    if (csrf) config.headers['x-csrf-token'] = csrf
+    if (csrf && !config.headers.has('x-csrf-token')) config.headers['x-csrf-token'] = csrf
   }
   return config
 })

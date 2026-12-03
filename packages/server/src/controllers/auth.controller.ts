@@ -30,12 +30,13 @@ export async function register(
     const { termsAccepted: _, adultConfirmed: _adult, ...userData } = request.body
     const user = await registerUser(userData)
     const accessToken = request.server.jwt.sign(
-      { sub: user.id, email: user.email, roleId: user.roleId },
+      { sub: user.id, email: user.email, roleId: user.roleId, sessionVersion: user.sessionVersion },
       { expiresIn: env.JWT_EXPIRES_IN },
     )
-    const refreshToken = await createRefreshToken(user.id)
+    const refreshToken = await createRefreshToken(user.id, user.sessionVersion)
     setTokenCookies(reply, accessToken, refreshToken)
-    return reply.code(201).send({ user })
+    const {sessionVersion: _sessionVersion, ...publicUser} = user
+    return reply.code(201).send({ user: publicUser })
   } catch (err) {
     if(err instanceof Error && err.message==='GROUP_NOT_FOUND') return reply.code(400).send({error:'Groupe indisponible'})
     if (err instanceof Error && err.message === 'EMAIL_TAKEN') {
@@ -52,12 +53,13 @@ export async function login(
   try {
     const user = await loginUser(request.body)
     const accessToken = request.server.jwt.sign(
-      { sub: user.id, email: user.email, roleId: user.roleId },
+      { sub: user.id, email: user.email, roleId: user.roleId, sessionVersion: user.sessionVersion },
       { expiresIn: env.JWT_EXPIRES_IN },
     )
-    const refreshToken = await createRefreshToken(user.id)
+    const refreshToken = await createRefreshToken(user.id, user.sessionVersion)
     setTokenCookies(reply, accessToken, refreshToken)
-    return reply.send({ user })
+    const {sessionVersion: _, ...publicUser} = user
+    return reply.send({ user: publicUser })
   } catch (err) {
     if (err instanceof Error && err.message === 'INVALID_CREDENTIALS') {
       return reply.code(401).send({ error: 'Invalid credentials', statusCode: 401 })
@@ -74,7 +76,7 @@ export async function refresh(request: FastifyRequest, reply: FastifyReply) {
   try {
     const { user, newToken } = await rotateRefreshToken(oldToken)
     const accessToken = request.server.jwt.sign(
-      { sub: user.id, email: user.email, roleId: user.roleId },
+      { sub: user.id, email: user.email, roleId: user.roleId, sessionVersion: user.sessionVersion },
       { expiresIn: env.JWT_EXPIRES_IN },
     )
     setTokenCookies(reply, accessToken, newToken)
