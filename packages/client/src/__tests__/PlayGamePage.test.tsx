@@ -59,8 +59,24 @@ describe('PlayGamePage', () => {
     await userEvent.click(screen.getByRole('button',{name:/soumettre/i}))
     expect(await screen.findByRole('dialog')).toHaveTextContent('75 points')
     expect(screen.getByRole('dialog')).toHaveTextContent('Expert')
+    expect(screen.getByRole('progressbar', {name:'Progression vers Expert'})).toHaveAttribute('value', '25')
+    expect(screen.getByText('Palier actuel')).toBeInTheDocument()
     expect(screen.getByText(/Partie validée automatiquement/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button',{name:'Continuer'}))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it.each([
+    [{totalPoints:25,current:null,next:{name:'Découvreur',points:100},remaining:75}, 'Votre aventure commence', true],
+    [{totalPoints:250,current:{name:'Expert',points:200},next:null,remaining:0}, 'Vous avez atteint le dernier palier honorifique !', false],
+  ])('présente la progression avant le premier palier et après le dernier', async (honor, message, hasNext) => {
+    mockUseSubmitPlay.mockReturnValue({mutateAsync:vi.fn().mockResolvedValue({id:1,status:'APPROVED',honor}),isPending:false})
+    renderWithProviders(<PlayGamePage/>,{initialEntries:['/jeux/1/jouer?gameTypeId=2']})
+    await userEvent.type(screen.getByLabelText(/score obtenu/i),'25')
+    await userEvent.click(screen.getByRole('button',{name:/soumettre/i}))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    if (hasNext) expect(screen.getByRole('progressbar', {name:'Progression vers Découvreur'})).toHaveAttribute('value', '25')
+    else expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
   it('renders heading', () => {

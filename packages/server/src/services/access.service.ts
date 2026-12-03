@@ -27,3 +27,34 @@ export async function changeRole(actorId:number,userId:number,roleId:number,reas
 export async function roleHistory(userId:number) {
   return prisma.roleChangeAudit.findMany({where:{userId},select:{id:true,previousRoleId:true,roleId:true,reason:true,createdAt:true,actor:{select:{id:true,login:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}]})
 }
+
+export async function deleteAccessUser(actorId:number,userId:number) {
+  return eventTransaction(async tx=>{
+    const actor=await tx.user.findUnique({where:{id:actorId},select:{roleId:true}})
+    if(actor?.roleId!==2) throw new EventError('Droits administrateur requis',403)
+    const user=await tx.user.findUnique({
+      where:{id:userId},
+      select:{roleId:true,_count:{select:{
+        userGames:true,userTeams:true,achievements:true,eventAwards:true,
+        submittedSessions:true,sessionMemberships:true,bonusesReceived:true,bonusesGranted:true,
+        beforeParticipants:true,userEvents:{where:{isPresent:true}},
+        subscriptionNotifications:{where:{eventNotificationDeliveries:{some:{}}}},
+      }}},
+    })
+    if(!user) throw new EventError('Utilisateur introuvable',404)
+    if(user.roleId===2) throw new EventError('Impossible de supprimer un compte administrateur',409)
+    const [groupPoints,imports,wins]=await Promise.all([
+      tx.groupPoint.count({where:{grantedById:userId}}),
+      tx.beforeParticipant.count({where:{importedById:userId}}),
+      tx.event.count({where:{winnerId:userId}}),
+    ])
+    if(Object.values(user._count).some(count=>count>0) || groupPoints || imports || wins)
+      throw new EventError('Suppression impossible : ce compte possède un historique lié',409)
+    const auditWhere={OR:[{actorId:userId},{userId}]}
+    await tx.roleChangeAudit.deleteMany({where:auditWhere})
+    await tx.passwordRecoveryAudit.deleteMany({where:auditWhere})
+    await tx.refreshToken.deleteMany({where:{userId}})
+    await tx.user.delete({where:{id:userId}})
+    return {ok:true}
+  })
+}

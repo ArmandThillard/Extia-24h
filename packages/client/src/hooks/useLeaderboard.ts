@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../services/api.ts'
-import type { LeaderboardEntry, GameScoreSummary } from '@extia-gaming/shared'
+import type { LeaderboardEntry, GameScoreSummary, HonorProgress } from '@extia-gaming/shared'
 import type {PersonalSessionPage} from '@extia-gaming/shared'
 
 export interface RankedEntry extends LeaderboardEntry {
@@ -14,6 +14,17 @@ export function usePersonalLeaderboard(userId?: number, page = 1) {
     queryFn: async () => {
       const res = await api.get<PersonalSessionPage & {ranking: RankedEntry}>(`/api/leaderboard/me?page=${page}`)
       return res.data
+    },
+  })
+}
+
+export function usePersonalHonorProgress(userId?: number) {
+  return useQuery({
+    queryKey: ['leaderboard', 'me', 'honor', userId],
+    enabled: userId !== undefined,
+    queryFn: async () => {
+      const res = await api.get<{honor: HonorProgress}>('/api/leaderboard/me/honor')
+      return res.data.honor
     },
   })
 }
@@ -38,20 +49,15 @@ export function useFilteredLeaderboard(filters: {
   gameTypeId?: number
   team?: boolean
 }) {
-  const isGlobal = filters.gameId === undefined && filters.gameTypeId === undefined && filters.team === undefined && filters.groupId === undefined
   return useQuery({
     queryKey: ['leaderboard', 'players', filters],
     queryFn: async () => {
-      if (isGlobal) {
-        const res = await api.get<{ rankings: RankedEntry[] }>('/api/leaderboard?limit=100')
-        return res.data.rankings.map((r) => ({ ...r, gameCount: undefined as number | undefined }))
-      }
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ all: 'true' })
       if (filters.groupId !== undefined) params.set('groupId', String(filters.groupId))
       if (filters.gameId !== undefined) params.set('gameId', String(filters.gameId))
       if (filters.gameTypeId !== undefined) params.set('gameTypeId', String(filters.gameTypeId))
       if (filters.team !== undefined) params.set('team', String(filters.team))
-      const res = await api.get<{ rankings: FilteredRankedEntry[] }>(`/api/leaderboard/players?${params}`)
+      const res = await api.get<{ rankings: (RankedEntry | FilteredRankedEntry)[] }>(`/api/leaderboard/players?${params}`)
       return res.data.rankings
     },
   })

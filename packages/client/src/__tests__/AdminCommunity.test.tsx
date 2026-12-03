@@ -26,6 +26,70 @@ describe('group management',()=>{
   })
 })
 describe('access management',()=>{
+  it('confirms the selected identity and cancels without sending a deletion request',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    const dialog=screen.getByRole('dialog',{name:'Supprimer le compte'})
+    expect(within(dialog).getByText(/Alice.*alice@example\.invalid.*irréversible/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/historiques de changements de rôles.*actions sur d’autres comptes/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button',{name:'Annuler'})).toHaveFocus()
+    await u.tab();expect(within(dialog).getByRole('button',{name:'Supprimer'})).toHaveFocus()
+    await u.tab();expect(within(dialog).getByRole('button',{name:'Fermer'})).toHaveFocus()
+    await u.click(within(dialog).getByRole('button',{name:'Annuler'}))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(api.delete).not.toHaveBeenCalled();expect(api.get).not.toHaveBeenCalled()
+  })
+  it.each([99,2])('disables deletion for administrator %s, including the current user',async id=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id,login:'Admin',email:'admin@example.invalid',roleId:2}]}
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Admin'}))
+    expect(screen.getByRole('button',{name:'Supprimer le compte'})).toBeDisabled()
+    expect(screen.getByText('Impossible de supprimer un compte administrateur.')).toBeInTheDocument()
+    expect(api.delete).not.toHaveBeenCalled()
+  })
+  it('deletes only after confirmation and closes the account details',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}})
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    await u.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Supprimer'}))
+    await waitFor(()=>expect(api.delete).toHaveBeenCalledWith('/api/admin/access/users/2',{headers:{'x-csrf-token':'csrf-token'}}))
+    await waitFor(()=>expect(screen.queryByRole('heading',{name:'Accès de Alice'})).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('keeps the confirmation open and displays a deletion failure',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}});vi.mocked(api.delete).mockRejectedValueOnce(new Error('Historique lié'))
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>)
+    await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.click(screen.getByRole('button',{name:'Supprimer le compte'}))
+    await u.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Supprimer'}))
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Historique lié')
+    expect(screen.getByRole('heading',{name:'Accès de Alice'})).toBeInTheDocument()
+  })
+  it('asks the administrator to compare the sender with the selected account email',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]}
+    vi.mocked(api.get).mockResolvedValue({data:{token:'csrf-token'}})
+    vi.mocked(api.post).mockResolvedValue({data:{token:'a'.repeat(64),email:'alice@example.invalid',expiresAt:'2030-01-01T10:30:00.000Z'}})
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>);const row=screen.getByRole('button',{name:'Gérer les accès de Alice'}).closest('tr')!;await u.click(within(row).getByRole('button',{name:'Réinitialiser mot de passe de Alice'}))
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/Alice[\s\S]*alice@example\.invalid[\s\S]*envoyée depuis cette même adresse/))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/admin/access/users/2/password-recovery',{expectedEmail:'alice@example.invalid'},{headers:{'x-csrf-token':'csrf-token'}}))
+    expect(await screen.findByText(/Destinataire : alice@example\.invalid/)).toBeInTheDocument()
+    const message=screen.getByLabelText<HTMLTextAreaElement>('Message à copier')
+    expect(message.value).toMatch(/^Bonjour,/)
+    expect(message.value).not.toContain('Objet :')
+    expect(message.value).toContain(`/reset-password#token=${'a'.repeat(64)}`)
+    expect(message.value).toContain('30 minutes')
+    expect(message.value).toContain('ignore ce message et ne clique pas sur le lien')
+    expect(message.value).toContain('ton mot de passe reste inchangé')
+    await u.click(screen.getByRole('button',{name:'Copier le message'}))
+    expect(await navigator.clipboard.readText()).toContain(`/reset-password#token=${'a'.repeat(64)}`)
+  })
+  it('does not request a recovery when confirmation is cancelled',async()=>{
+    fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1},{id:3,login:'Bob',email:'bob@example.invalid',roleId:1}]}
+    vi.mocked(window.confirm).mockReturnValue(false)
+    const u=userEvent.setup();renderWithProviders(<AccessPanel/>);await u.click(screen.getByRole('button',{name:'Réinitialiser mot de passe de Bob'}))
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('bob@example.invalid'));expect(api.get).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled()
+  })
   it('requires confirmation and a reason and displays role audit history',async()=>{
     fixture.data['/api/admin/access/users?search=']={users:[{id:2,login:'Alice',email:'alice@example.invalid',roleId:1}]};fixture.data['/api/admin/access/users/2/history']={entries:[]}
     const u=userEvent.setup();renderWithProviders(<AccessPanel/>);await u.click(screen.getByRole('button',{name:'Gérer les accès de Alice'}));await u.selectOptions(screen.getByLabelText('Nouveau rôle'),'3');await u.type(screen.getByLabelText('Motif du changement'),'Renfort modération');await u.click(screen.getByRole('button',{name:'Confirmer le changement de rôle'}))

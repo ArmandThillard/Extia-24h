@@ -14,7 +14,7 @@ const leaderboardScores = Prisma.sql`
                        ON pb_agg."userId" = u.id
 `
 
-export async function getGlobalLeaderboard(limit = 20, groupId?: number) {
+export async function getGlobalLeaderboard(limit: number | null = 20, groupId?: number) {
     const rows = await prisma.$queryRaw<
         Array<{
             userId: number
@@ -27,7 +27,7 @@ export async function getGlobalLeaderboard(limit = 20, groupId?: number) {
             FROM (${leaderboardScores}) scores
             ${groupId !== undefined ? Prisma.sql`WHERE "userId" IN (SELECT id FROM "User" WHERE "groupId"=${groupId})` : Prisma.sql``}
             ORDER BY "totalScore" DESC, "userId" ASC
-                LIMIT ${limit}
+            ${limit !== null ? Prisma.sql`LIMIT ${limit}` : Prisma.sql``}
         `,
     )
 
@@ -87,7 +87,7 @@ export async function getFilteredLeaderboard(opts: {
     gameId?: number
     gameTypeId?: number
     team?: boolean
-    limit?: number
+    limit?: number | null
 }) {
     const {gameId, gameTypeId, team, groupId, limit = 100} = opts
     if (gameId === undefined && gameTypeId === undefined && team === undefined) return getGlobalLeaderboard(limit, groupId)
@@ -116,7 +116,7 @@ export async function getFilteredLeaderboard(opts: {
                 ${gameId !== undefined ? Prisma.sql`AND ug."videoGameId" = ${gameId}` : Prisma.sql``} ${gameTypeId !== undefined ? Prisma.sql`AND ug."gameTypeId" = ${gameTypeId}` : Prisma.sql``} ${team !== undefined ? Prisma.sql`AND ug.team = ${team}` : Prisma.sql``}
             GROUP BY u.id, u.login
             ORDER BY "totalScore" DESC, "userId" ASC
-                LIMIT ${limit}
+            ${limit !== null ? Prisma.sql`LIMIT ${limit}` : Prisma.sql``}
         `,
     )
 

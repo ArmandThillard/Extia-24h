@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { globalLeaderboard, topGames, filteredLeaderboard, getLeaderboardByUserId } from '../controllers/leaderboard.controller.js'
+import { globalLeaderboard, topGames, filteredLeaderboard, getLeaderboardByUserId, getPersonalHonorProgress } from '../controllers/leaderboard.controller.js'
 import {authenticate} from "../hooks/authenticate.js";
 
 export async function leaderboardRoutes(fastify: FastifyInstance) {
@@ -11,4 +11,5 @@ export async function leaderboardRoutes(fastify: FastifyInstance) {
   fastify.get('/api/leaderboard/players', filteredLeaderboard)
 
   fastify.get('/api/leaderboard/me', authenticatedGuard, getLeaderboardByUserId)
+  fastify.get('/api/leaderboard/me/honor', authenticatedGuard, getPersonalHonorProgress)
 }

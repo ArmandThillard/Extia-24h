@@ -12,6 +12,8 @@ npm ci
 
 Copier `.env.example` vers `.env` à la racine et renseigner la connexion PostgreSQL et les secrets. Ne pas remplacer un fichier `.env` déjà configuré. Le serveur lit son environnement depuis son répertoire de travail : mettre également sa configuration dans `packages/server/.env` ou fournir les variables au processus.
 
+Pour la récupération de compte, définir `VITE_SUPPORT_EMAIL` dans `packages/client/.env.local` ou dans l'environnement du processus Vite. Cette adresse est publique et intégrée au client à la compilation ; redémarrer Vite ou reconstruire le client après modification. Si elle est absente ou invalide, la page de connexion le signale.
+
 ```sh
 npm run db:generate
 npm run db:deploy

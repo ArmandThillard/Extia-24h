@@ -1,0 +1,9 @@
+.resetButton {
+  color: var(--color-error);
+  border-color: var(--color-error);
+  background: rgba(var(--error-rgb), 0.08);
+}
+
+.resetButton:hover {
+  background: rgba(var(--error-rgb), 0.18);
+}

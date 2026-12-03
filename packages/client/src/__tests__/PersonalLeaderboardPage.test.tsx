@@ -1,6 +1,6 @@
 vi.mock('../components/CommunityContent.tsx',()=>({PlayerExtras:()=>null,GroupsLeaderboard:()=>null,GroupFilter:()=>null}))
 import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {fireEvent, screen} from '@testing-library/react'
+import {fireEvent, screen, waitFor} from '@testing-library/react'
 import {Route, Routes} from 'react-router-dom'
 import {renderWithProviders} from '../test-utils.tsx'
 import LeaderboardPage from '../pages/LeaderboardPage.tsx'
@@ -28,6 +28,7 @@ describe('Personal leaderboard', () => {
     auth.user = {id: 7}
     vi.mocked(api.get).mockReset().mockImplementation(async (url) => ({data: url.startsWith('/api/leaderboard/me?')
       ? {sessions: [], page: 1, hasNextPage: false, ranking: {userId: 7, login: 'alice', firstname: 'Alice', lastname: 'Martin', rank: 150, totalScore: 0}}
+      : url === '/api/leaderboard/me/honor' ? {honor: {totalPoints: 0, current: null, next: null, remaining: 0}}
       : url.includes('/sessions') ? {sessions: [], page: 1, hasNextPage: false} : {rankings: []}}))
   })
 
@@ -66,5 +67,49 @@ describe('Personal leaderboard', () => {
     renderPages('/classement/me')
     expect(await screen.findByText('Impossible de charger votre classement.')).toBeInTheDocument()
     expect(screen.getByRole('button', {name: 'Réessayer'})).toBeInTheDocument()
+  })
+
+  it.each([
+    [{totalPoints: 0, current: null, next: {name: 'Bronze', points: 10}, remaining: 10}, 'Tu n\'as pas encore atteint de palier.', 'Prochain palier : Bronze — encore 10 points.'],
+    [{totalPoints: 10, current: {name: 'Bronze', points: 10}, next: {name: 'Argent', points: 50}, remaining: 40}, 'Bronze', 'Prochain palier : Argent — encore 40 points.'],
+    [{totalPoints: 50, current: {name: 'Argent', points: 50}, next: null, remaining: 0}, 'Argent', 'Tu as atteint le dernier palier honorifique !'],
+  ])('affiche la progression honorifique', async (progress, current, next) => {
+    const original = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (url, ...args) => url === '/api/leaderboard/me/honor'
+      ? {data: {honor: progress}} : original(url, ...args))
+    renderPages('/classement/me')
+    const label = await screen.findByText('Palier honorifique atteint')
+    const details = label.nextElementSibling
+    expect(details).not.toBeNull()
+    await waitFor(() => expect(details).toHaveTextContent(current))
+    expect(details).toHaveTextContent(next)
+    expect(label.parentElement?.previousElementSibling).toHaveTextContent('Score total')
+    expect(screen.getByText('150e')).toBeInTheDocument()
+  })
+
+  it('indique lorsque aucun palier n’est configuré', async () => {
+    renderPages('/classement/me')
+    expect(await screen.findByText('Aucun palier honorifique n’est configuré.')).toBeInTheDocument()
+  })
+
+  it('permet de réessayer la progression sans masquer le classement', async () => {
+    const original = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (url, ...args) => url === '/api/leaderboard/me/honor'
+      ? Promise.reject(new Error('Network error')) : original(url, ...args))
+    renderPages('/classement/me')
+    expect(await screen.findByText('Impossible de charger votre progression des paliers.')).toBeInTheDocument()
+    expect(screen.getByText('150e')).toBeInTheDocument()
+    vi.mocked(api.get).mockImplementation(original)
+    fireEvent.click(screen.getByRole('button', {name: 'Réessayer'}))
+    expect(await screen.findByText('Aucun palier honorifique n’est configuré.')).toBeInTheDocument()
+  })
+
+  it('affiche un état de chargement pour les paliers', async () => {
+    const original = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (url, ...args) => url === '/api/leaderboard/me/honor'
+      ? new Promise(() => {}) : original(url, ...args))
+    renderPages('/classement/me')
+    expect(await screen.findByText('Chargement de votre progression…')).toBeInTheDocument()
+    expect(await screen.findByText('150e')).toBeInTheDocument()
   })
 })

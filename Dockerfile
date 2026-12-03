@@ -15,6 +15,7 @@ FROM dependencies AS build
 COPY packages/shared packages/shared
 COPY packages/server packages/server
 COPY packages/client packages/client
+ARG VITE_SUPPORT_EMAIL
 ENV VITE_API_URL=/
 RUN npm run build
 

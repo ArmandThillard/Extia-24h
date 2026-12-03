@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.ts'
 import SEOHead from '../components/SEOHead.tsx'
+import SupportContact from '../components/SupportContact.tsx'
 import styles from './LoginPage.module.css'
 
 export default function LoginPage() {
@@ -98,6 +99,10 @@ export default function LoginPage() {
             {isSubmitting ? 'Connexion…' : 'Se connecter'}
           </button>
         </form>
+
+        <p className={styles.footer}>
+          Mot de passe oublié ?<br /> <SupportContact informal /> en indiquant ton pseudo.<br /> <b>Ne crée pas de nouveau compte.</b> <br /> Si la réponse tarde trop, contacte @Lead sur <a href="https://discord.com/channels/1567921940188897520/1567921940923027566">ce salon Discord</a>.
+        </p>
 
         <p className={styles.footer}>
           Pas encore de compte ?{' '}

@@ -58,28 +58,33 @@ export async function loginUser(input: LoginInput) {
   return userPublic
 }
 
-export async function createRefreshToken(userId: number): Promise<string> {
-  const token = crypto.randomBytes(64).toString('hex')
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
-
-  await prisma.refreshToken.create({ data: { token, userId, expiresAt } })
-  return token
+export async function createRefreshToken(userId: number, sessionVersion: number): Promise<string> {
+  return eventTransaction(async tx => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { sessionVersion: true } })
+    if (!user || user.sessionVersion !== sessionVersion) throw new Error('INVALID_CREDENTIALS')
+    const token = crypto.randomBytes(64).toString('hex')
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    await tx.refreshToken.create({ data: { token, userId, expiresAt } })
+    return token
+  })
 }
 
 export async function rotateRefreshToken(oldToken: string) {
-  const record = await prisma.refreshToken.findUnique({
-    where: { token: oldToken },
-    include: { user: { include: { role: true } } },
+  return eventTransaction(async tx => {
+    const record = await tx.refreshToken.findUnique({
+      where: { token: oldToken },
+      include: { user: { include: { role: true } } },
+    })
+    if (!record || record.expiresAt <= new Date()) {
+      throw new Error('INVALID_REFRESH_TOKEN')
+    }
+    await tx.refreshToken.delete({ where: { token: oldToken } })
+    const newToken = crypto.randomBytes(64).toString('hex')
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    await tx.refreshToken.create({ data: { token: newToken, userId: record.userId, expiresAt } })
+    const { password: _, ...userPublic } = record.user
+    return { user: userPublic, newToken }
   })
-  if (!record || record.expiresAt < new Date()) {
-    throw new Error('INVALID_REFRESH_TOKEN')
-  }
-
-  await prisma.refreshToken.delete({ where: { token: oldToken } })
-
-  const newToken = await createRefreshToken(record.userId)
-  const { password: _, ...userPublic } = record.user
-  return { user: userPublic, newToken }
 }
 
 export async function revokeRefreshToken(token: string) {

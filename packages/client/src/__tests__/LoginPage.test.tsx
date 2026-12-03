@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../test-utils.tsx'
@@ -20,6 +20,11 @@ describe('LoginPage', () => {
   beforeEach(() => {
     mockLogin.mockReset()
     mockNavigate.mockReset()
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'support@example.test')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('renders email and password fields', () => {
@@ -63,5 +68,23 @@ describe('LoginPage', () => {
   it('has link to registration page', () => {
     renderWithProviders(<LoginPage />)
     expect(screen.getByRole('link', { name: /créer un compte/i })).toBeInTheDocument()
+  })
+
+  it('shows password recovery instructions and support contacts', () => {
+    renderWithProviders(<LoginPage />)
+    expect(screen.getByRole('link', { name: 'support@example.test' }))
+      .toHaveAttribute('href', 'mailto:support@example.test')
+    expect(screen.getByText(/en indiquant ton pseudo/i)).toHaveTextContent(
+      'Ne crée pas de nouveau compte. Si la réponse tarde trop, contacte @Lead sur ce salon Discord.'
+    )
+    expect(screen.getByRole('link', { name: 'ce salon Discord' }))
+      .toHaveAttribute('href', 'https://discord.com/channels/1567921940188897520/1567921940923027566')
+  })
+
+  it.each(['', 'adresse invalide'])('reports an unavailable support address when configuration is invalid', (email) => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', email)
+    renderWithProviders(<LoginPage />)
+    expect(screen.getByText(/l’adresse du support n’est pas configurée/i)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /support@/i })).not.toBeInTheDocument()
   })
 })

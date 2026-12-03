@@ -14,7 +14,7 @@ const mockUseGlobalLeaderboard = vi.fn()
 
 vi.mock('../hooks/useLeaderboard.ts', () => ({
   useTopGames: () => mockUseTopGames(),
-  useGlobalLeaderboard: () => mockUseGlobalLeaderboard(),
+  useGlobalLeaderboard: (limit: number) => mockUseGlobalLeaderboard(limit),
 }))
 
 describe('HomePage', () => {
@@ -79,6 +79,7 @@ describe('HomePage', () => {
       isError: false,
     })
     renderWithProviders(<HomePage />)
+    expect(mockUseGlobalLeaderboard).toHaveBeenCalledWith(20)
     expect(screen.getByText('alice42')).toBeInTheDocument()
     expect(screen.queryByText('Alice Doe')).not.toBeInTheDocument()
     expect(screen.getByText('300')).toBeInTheDocument()

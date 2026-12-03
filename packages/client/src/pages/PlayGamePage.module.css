@@ -264,3 +264,38 @@
 }
 
 .hint { font-size: var(--text-xs); color: var(--text-muted); margin-top: 4px; }
+
+.honorCard {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, rgba(var(--warning-rgb), 0.12), rgba(var(--accent-rgb), 0.08));
+  overflow-wrap: anywhere;
+}
+.honorHeader { display: flex; align-items: center; gap: 16px; }
+.honorIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: rgba(var(--warning-rgb), 0.18);
+  font-size: 30px;
+}
+.honorLabel { margin: 0 0 4px; color: var(--text-muted); font-size: var(--text-sm); font-weight: 700; }
+.honorName { margin: 0; font-family: var(--font-display), sans-serif; font-size: var(--text-xl); font-weight: 900; }
+.honorTotal { margin: 0; font-size: var(--text-base); }
+.honorTotal strong { font-size: var(--text-xl); }
+.honorNext {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+.honorNext p, .honorFinal { margin: 0; }
+.honorBar { width: 100%; height: 10px; accent-color: var(--color-accent); }
+.honorFinal { font-weight: 700; }

@@ -16,6 +16,8 @@ Utiliser Docker Engine et Docker Compose v2. Depuis la racine du projet, copier 
 
 Renseigner trois secrets indépendants dans `POSTGRES_PASSWORD`, `JWT_SECRET` et `REFRESH_SECRET`. Générer chaque valeur avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Le fichier `.env.docker` est ignoré par Git et exclu des images. Le mot de passe PostgreSQL est encodé au démarrage pour accepter les caractères spéciaux.
 
+Renseigner aussi `VITE_SUPPORT_EMAIL` avec l'adresse publique du support pour la récupération des comptes. Elle est intégrée à l'image web pendant la compilation : reconstruire cette image après chaque modification. Si elle est absente ou invalide, la page de connexion le signale.
+
 Les paramètres d'exemple préparent le déploiement public sur https://24hsolidaires.fr :
 
 ```dotenv
